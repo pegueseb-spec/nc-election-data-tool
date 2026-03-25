@@ -1,0 +1,5 @@
+{
+  "name": "NC Election Turnout Analyzer",
+  "description": "Automated analysis of North Carolina voter history and registration turnout by race across 7 specific counties (2015-2025).",
+  "requestFramePermissions": []
+}

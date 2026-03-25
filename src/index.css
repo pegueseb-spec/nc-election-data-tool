@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+.turnout-progress {
+	appearance: none;
+	width: 100%;
+	border: none;
+	overflow: hidden;
+	background-color: rgb(20 20 20 / 0.05);
+}
+
+.turnout-progress::-webkit-progress-bar {
+	background-color: inherit;
+}
+
+.turnout-progress::-webkit-progress-value {
+	background-color: #141414;
+}
+
+.turnout-progress::-moz-progress-bar {
+	background-color: #141414;
+}
+
+.turnout-progress--dark::-webkit-progress-value,
+.turnout-progress--dark::-moz-progress-bar {
+	background-color: #141414;
+}
+
+.turnout-progress--orange {
+	background-color: #ffedd5;
+}
+
+.turnout-progress--orange::-webkit-progress-value,
+.turnout-progress--orange::-moz-progress-bar {
+	background-color: #f97316;
+}
+
+.turnout-progress--gray-track {
+	background-color: #f3f4f6;
+}
