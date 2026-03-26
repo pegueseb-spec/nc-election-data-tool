@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NC Election Data Tool</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --blue:   #003087;
+      --red:    #c8102e;
+      --gold:   #c8a951;
+      --bg:     #f4f6f9;
+      --card:   #ffffff;
+      --border: #dde2ea;
+      --text:   #1a1a2e;
+      --muted:  #6b7280;
+      --hover:  #e8edf5;
+    }
+
+    body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg, var(--blue) 0%, #00498a 100%);
+      color: #fff;
+      padding: 18px 32px;
+      display: flex; align-items: center; gap: 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.25);
+    }
+    header .nc-seal { font-size: 2rem; }
+    header h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: .02em; }
+    header p  { font-size: .8rem; opacity: .8; margin-top: 2px; }
+    header .source-link { margin-left: auto; font-size: .75rem; opacity: .75; text-decoration: none; color: #fff; border: 1px solid rgba(255,255,255,.4); padding: 4px 10px; border-radius: 4px; }
+    header .source-link:hover { opacity: 1; background: rgba(255,255,255,.1); }
+
+    /* ── Tabs ── */
+    .tabs { display: flex; gap: 0; background: var(--blue); padding: 0 32px; border-bottom: 3px solid var(--gold); }
+    .tab-btn {
+      background: none; border: none; color: rgba(255,255,255,.7); cursor: pointer;
+      padding: 12px 22px; font-size: .9rem; font-weight: 600; letter-spacing: .03em;
+      border-bottom: 3px solid transparent; margin-bottom: -3px; transition: all .15s;
+    }
+    .tab-btn:hover  { color: #fff; background: rgba(255,255,255,.08); }
+    .tab-btn.active { color: #fff; border-bottom-color: var(--gold); background: rgba(255,255,255,.12); }
+
+    /* ── Layout ── */
+    .page { display: none; padding: 28px 32px; max-width: 1280px; margin: 0 auto; }
+    .page.active { display: block; }
+
+    /* ── Cards ── */
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 20px 24px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+    .card h2 { font-size: 1.05rem; font-weight: 700; color: var(--blue); margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+
+    /* ── Form Controls ── */
+    .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+    label { font-size: .82rem; font-weight: 600; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+    select, input[type=text] {
+      border: 1px solid var(--border); border-radius: 5px; padding: 7px 10px;
+      font-size: .88rem; background: #fff; color: var(--text); min-width: 180px;
+      transition: border-color .15s;
+    }
+    select:focus, input[type=text]:focus { outline: none; border-color: var(--blue); }
+    button.btn {
+      background: var(--blue); color: #fff; border: none; border-radius: 5px;
+      padding: 8px 18px; font-size: .88rem; font-weight: 600; cursor: pointer;
+      transition: background .15s;
+    }
+    button.btn:hover { background: #002070; }
+    button.btn.secondary { background: #4b5563; }
+    button.btn.secondary:hover { background: #374151; }
+    button.btn:disabled { background: #9ca3af; cursor: not-allowed; }
+
+    /* ── Status / Spinner ── */
+    .status-bar { font-size: .82rem; color: var(--muted); padding: 6px 0; min-height: 22px; }
+    .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--blue); border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: 6px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .error-msg { color: var(--red); font-size: .82rem; padding: 6px 0; }
+
+    /* ── Tables ── */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+    thead th { background: var(--blue); color: #fff; padding: 10px 12px; text-align: left; font-weight: 600; position: sticky; top: 0; }
+    tbody tr:nth-child(even) { background: #f8f9fb; }
+    tbody tr:hover { background: var(--hover); }
+    td { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+    .pct-dem { color: #1565c0; font-weight: 600; }
+    .pct-rep { color: var(--red); font-weight: 600; }
+    .winner-badge { display: inline-block; background: var(--gold); color: #7a5a00; font-size: .7rem; font-weight: 700; border-radius: 3px; padding: 1px 5px; margin-left: 4px; }
+
+    /* ── Bar charts ── */
+    .bar-chart { display: flex; flex-direction: column; gap: 6px; }
+    .bar-row { display: flex; align-items: center; gap: 8px; font-size: .82rem; }
+    .bar-label { min-width: 160px; text-align: right; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bar-track { flex: 1; background: var(--border); border-radius: 3px; height: 18px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 3px; transition: width .4s ease; display: flex; align-items: center; padding-left: 6px; font-size: .75rem; color: #fff; font-weight: 600; white-space: nowrap; }
+    .bar-value { min-width: 60px; font-size: .8rem; color: var(--muted); }
+
+    /* ── Turnout grid ── */
+    .turnout-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    .turnout-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px 20px; }
+    .turnout-card .year { font-size: 1.2rem; font-weight: 700; color: var(--blue); }
+    .turnout-card .label { font-size: .75rem; color: var(--muted); margin-bottom: 6px; }
+    .turnout-card .big-pct { font-size: 2rem; font-weight: 700; margin: 4px 0; }
+    .turnout-card .detail { font-size: .78rem; color: var(--muted); }
+    .donut-wrap { display: flex; align-items: center; gap: 12px; }
+    .donut { width: 56px; height: 56px; }
+
+    /* ── Comparison ── */
+    .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 700px) { .compare-grid { grid-template-columns: 1fr; } }
+    .compare-col h3 { font-size: .95rem; font-weight: 700; color: var(--blue); margin-bottom: 12px; }
+
+    /* ── Ribbon stat ── */
+    .ribbon { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+    .stat-pill { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px 20px; flex: 1; min-width: 140px; text-align: center; }
+    .stat-pill .val { font-size: 1.6rem; font-weight: 700; color: var(--blue); }
+    .stat-pill .lbl { font-size: .72rem; color: var(--muted); margin-top: 2px; }
+
+    /* ── Note box ── */
+    .note { background: #fffbea; border: 1px solid #f5d260; border-radius: 6px; padding: 10px 14px; font-size: .8rem; color: #6b5900; margin-bottom: 14px; }
+    .note strong { color: #4a3c00; }
+
+    /* ── Pagination ── */
+    .pagination { display: flex; gap: 6px; align-items: center; padding-top: 10px; flex-wrap: wrap; }
+    .pagination button { background: #fff; border: 1px solid var(--border); border-radius: 4px; padding: 4px 10px; font-size: .8rem; cursor: pointer; }
+    .pagination button:hover { background: var(--hover); }
+    .pagination button.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .pagination .page-info { font-size: .8rem; color: var(--muted); }
+  </style>
+
+  <!-- Demographics styles injected inline to keep single-file -->
+  <style>
+    /* ── Demographics ── */
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .legend-item { display: flex; align-items: center; gap: 5px; font-size: .75rem; }
+    .legend-swatch { width: 13px; height: 13px; border-radius: 2px; flex-shrink: 0; }
+    .stack-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+    .stack-label { min-width: 130px; font-size: .78rem; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+    .stack-bar { flex: 1; height: 22px; display: flex; border-radius: 3px; overflow: hidden; background: var(--border); }
+    .stack-seg { height: 100%; position: relative; min-width: 2px; transition: opacity .15s; }
+    .stack-seg:hover { opacity: .8; }
+    .stack-seg:hover::after { content: attr(data-tip); position: absolute; bottom: 115%; left: 50%; transform: translateX(-50%); background: rgba(10,10,30,.9); color: #fff; padding: 4px 9px; border-radius: 4px; font-size: .72rem; white-space: nowrap; pointer-events: none; z-index: 20; }
+    .stack-total { min-width: 72px; font-size: .78rem; color: var(--muted); }
+    .dem-sub-btns { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .dem-sub-btn { background: #fff; border: 1px solid var(--border); border-radius: 5px; padding: 6px 16px; font-size: .82rem; font-weight: 600; cursor: pointer; color: var(--muted); transition: all .15s; }
+    .dem-sub-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .dem-sub-btn:hover:not(.active) { background: var(--hover); }
+    .dem-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 900px) { .dem-two-col { grid-template-columns: 1fr; } }
+    .dem-right-col { display: flex; flex-direction: column; gap: 20px; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.pct-cell { text-align: right; font-size: .75rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="nc-seal">🏛️</div>
+  <div>
+    <h1>NC Election Data Tool</h1>
+    <p>North Carolina State Board of Elections — Public Data Explorer</p>
+  </div>
+  <a class="source-link" href="https://www.ncsbe.gov/results-data" target="_blank" rel="noopener">Data Source ↗</a>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" data-tab="results">Election Results</button>
+  <button class="tab-btn" data-tab="turnout">Voter Turnout</button>
+  <button class="tab-btn" data-tab="compare">Year Comparison</button>
+  <button class="tab-btn" data-tab="demo">Demographics</button>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     TAB 1 — ELECTION RESULTS
+═══════════════════════════════════════════════════════════════ -->
+<div id="tab-results" class="page active">
+  <div class="card">
+    <h2>Search Election Results</h2>
+    <div class="controls">
+      <label>Election Date
+        <select id="res-election"></select>
+      </label>
+      <label>Filter by Contest / Candidate
+        <input type="text" id="res-filter" placeholder="e.g. Governor, US Senate…" />
+      </label>
+      <label>County
+        <select id="res-county"><option value="">All Counties</option></select>
+      </label>
+      <button class="btn" id="res-load">Load Results</button>
+    </div>
+    <div class="status-bar" id="res-status"></div>
+    <div class="error-msg" id="res-error"></div>
+  </div>
+
+  <div id="res-summary" class="ribbon" style="display:none"></div>
+
+  <div id="res-chart-card" class="card" style="display:none">
+    <h2 id="res-chart-title">Top Contests — Vote Share</h2>
+    <div id="res-chart" class="bar-chart"></div>
+  </div>
+
+  <div class="card">
+    <h2>Precinct-Level Results</h2>
+    <div class="note"><strong>Note:</strong> Results are loaded directly from NCSBE public ZIP files via a CORS proxy (<code>corsproxy.io</code>). Data may take a few seconds to parse. Files contain tab-separated precinct-level vote totals.</div>
+    <div id="res-table-wrap" class="table-wrap">
+      <table id="res-table">
+        <thead><tr>
+          <th>County</th><th>Precinct</th><th>Contest</th><th>Choice</th><th>Party</th><th>Votes</th><th>% of Contest</th>
+        </tr></thead>
+        <tbody id="res-tbody"><tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px">Select an election and click Load Results.</td></tr></tbody>
+      </table>
+    </div>
+    <div class="pagination" id="res-pagination"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     TAB 2 — VOTER TURNOUT
+═══════════════════════════════════════════════════════════════ -->
+<div id="tab-turnout" class="page">
+  <div class="card">
+    <h2>Statewide Voter Turnout Overview</h2>
+    <div class="controls">
+      <label>Election Type
+        <select id="to-type">
+          <option value="general">General Elections</option>
+          <option value="primary">Primary Elections</option>
+        </select>
+      </label>
+      <label>Year Range
+        <select id="to-range">
+          <option value="all">All Available Years</option>
+          <option value="even2016">Even Years 2016–2024</option>
+          <option value="odd2015">Odd Years 2015–2025</option>
+        </select>
+      </label>
+    </div>
+  </div>
+
+  <div id="to-chart-card" class="card">
+    <h2>Turnout Rate by Election Year</h2>
+    <div id="to-chart" class="bar-chart"></div>
+  </div>
+
+  <div id="to-grid" class="turnout-grid"></div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     TAB 3 — YEAR COMPARISON
+═══════════════════════════════════════════════════════════════ -->
+<div id="tab-compare" class="page">
+  <div class="card">
+    <h2>Compare Two Elections</h2>
+    <div class="note">Load precinct data for two elections to compare turnout, vote shares, and total ballot counts side-by-side.</div>
+    <div class="compare-grid">
+      <div>
+        <label>Election A
+          <select id="cmp-a"></select>
+        </label>
+        <button class="btn" id="cmp-load-a" style="margin-top:8px">Load A</button>
+        <div class="status-bar" id="cmp-status-a"></div>
+      </div>
+      <div>
+        <label>Election B
+          <select id="cmp-b"></select>
+        </label>
+        <button class="btn" id="cmp-load-b" style="margin-top:8px">Load B</button>
+        <div class="status-bar" id="cmp-status-b"></div>
+      </div>
+    </div>
+    <div class="error-msg" id="cmp-error"></div>
+  </div>
+
+  <div id="cmp-results" style="display:none">
+    <div class="ribbon" id="cmp-ribbon"></div>
+
+    <div class="compare-grid">
+      <div class="card">
+        <h2 id="cmp-title-a">Election A</h2>
+        <div id="cmp-chart-a" class="bar-chart"></div>
+      </div>
+      <div class="card">
+        <h2 id="cmp-title-b">Election B</h2>
+        <div id="cmp-chart-b" class="bar-chart"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Side-by-Side Contest Comparison</h2>
+      <div class="table-wrap">
+        <table id="cmp-table">
+          <thead><tr>
+            <th>Contest</th>
+            <th>A — Winner</th><th>A — Votes</th><th>A — %</th>
+            <th>B — Winner</th><th>B — Votes</th><th>B — %</th>
+            <th>Vote Δ</th>
+          </tr></thead>
+          <tbody id="cmp-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     TAB 4 — DEMOGRAPHICS
+═══════════════════════════════════════════════════════════════ -->
+<div id="tab-demo" class="page">
+
+  <div class="card">
+    <h2>Voter Demographics — Race, Gender &amp; Ethnicity by County</h2>
+    <div class="note">
+      Loads the NCSBE demographic voter statistics file for the selected election.
+      Shows all racial groups, gender, and ethnicity down to county level with stacked composition charts.
+      <strong>Race codes:</strong> W=White &nbsp;B=Black/AA &nbsp;A=Asian &nbsp;I=Am. Indian/AK Native
+      &nbsp;P=Pacific Islander &nbsp;M=Two+ Races &nbsp;O=Other &nbsp;U=Undesignated.
+      &nbsp;<strong>Ethnicity</strong> (Hispanic/Latino) is recorded separately from race.
+    </div>
+    <div class="controls">
+      <label>Election Date
+        <select id="dem-election"></select>
+      </label>
+      <label>Data Source
+        <select id="dem-source">
+          <option value="voter_stats">Registered Voters (voter_stats)</option>
+          <option value="history_stats">Who Actually Voted (history_stats)</option>
+        </select>
+      </label>
+      <label>Filter County
+        <select id="dem-county-filter"><option value="">All Counties</option></select>
+      </label>
+      <button class="btn" id="dem-load">Load Demographics</button>
+    </div>
+    <div class="status-bar" id="dem-status"></div>
+    <div class="error-msg" id="dem-error"></div>
+  </div>
+
+  <div id="dem-content" style="display:none">
+
+    <!-- Summary ribbon -->
+    <div id="dem-ribbon" class="ribbon"></div>
+
+    <!-- Statewide charts row -->
+    <div class="dem-two-col">
+      <div class="card">
+        <h2>Race Breakdown — Statewide</h2>
+        <div id="dem-legend-race" class="legend"></div>
+        <div id="dem-race-chart" class="bar-chart"></div>
+      </div>
+      <div class="dem-right-col">
+        <div class="card">
+          <h2>Gender Breakdown — Statewide</h2>
+          <div id="dem-legend-sex" class="legend"></div>
+          <div id="dem-sex-chart" class="bar-chart"></div>
+        </div>
+        <div class="card">
+          <h2>Ethnicity Breakdown — Statewide</h2>
+          <div id="dem-legend-eth" class="legend"></div>
+          <div id="dem-eth-chart" class="bar-chart"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stacked racial composition per county -->
+    <div class="card">
+      <h2>Racial Composition by County <span style="font-weight:400;font-size:.8rem;color:var(--muted)">(proportional stacked bars — hover segments for details)</span></h2>
+      <div id="dem-legend-stacked" class="legend"></div>
+      <div id="dem-stacked"></div>
+    </div>
+
+    <!-- County-level data tables -->
+    <div class="card">
+      <h2>County-Level Data Table</h2>
+      <div class="dem-sub-btns">
+        <button class="dem-sub-btn active" id="dsub-race"   onclick="switchDemSub('race')">Race</button>
+        <button class="dem-sub-btn"        id="dsub-gender" onclick="switchDemSub('gender')">Gender</button>
+        <button class="dem-sub-btn"        id="dsub-eth"    onclick="switchDemSub('eth')">Ethnicity</button>
+      </div>
+
+      <!-- Race table -->
+      <div id="dem-tbl-race" class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>County</th>
+            <th class="num">White</th><th class="num">White%</th>
+            <th class="num">Black/AA</th><th class="num">Black%</th>
+            <th class="num">Asian</th><th class="num">Asian%</th>
+            <th class="num">Am. Indian</th><th class="num">AI%</th>
+            <th class="num">Pac. Isl.</th><th class="num">PI%</th>
+            <th class="num">Two+ Races</th><th class="num">2+%</th>
+            <th class="num">Other</th><th class="num">Other%</th>
+            <th class="num">Undesig.</th><th class="num">Undesig.%</th>
+            <th class="num">Total</th>
+          </tr></thead>
+          <tbody id="dem-tbody-race"></tbody>
+        </table>
+      </div>
+
+      <!-- Gender table -->
+      <div id="dem-tbl-gender" class="table-wrap" style="display:none">
+        <table>
+          <thead><tr>
+            <th>County</th>
+            <th class="num">Female</th><th class="num">Female %</th>
+            <th class="num">Male</th><th class="num">Male %</th>
+            <th class="num">Undesig.</th><th class="num">Undesig. %</th>
+            <th class="num">Total</th>
+          </tr></thead>
+          <tbody id="dem-tbody-gender"></tbody>
+        </table>
+      </div>
+
+      <!-- Ethnicity table -->
+      <div id="dem-tbl-eth" class="table-wrap" style="display:none">
+        <table>
+          <thead><tr>
+            <th>County</th>
+            <th class="num">Hispanic / Latino</th><th class="num">Hisp. %</th>
+            <th class="num">Not Hispanic</th><th class="num">Not Hisp. %</th>
+            <th class="num">Undesig.</th><th class="num">Undesig. %</th>
+            <th class="num">Total</th>
+          </tr></thead>
+          <tbody id="dem-tbody-eth"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div><!-- /dem-content -->
+</div><!-- /tab-demo -->
+
+<!-- ═══════════════════════════════════════════════════════════
+     SCRIPTS
+═══════════════════════════════════════════════════════════════ -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"
+        integrity="sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg=="
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script>
+'use strict';
+
+// ── Constants ──────────────────────────────────────────────
+const ELECTIONS_URL = 'https://er.ncsbe.gov/enr/elections.txt';
+const DL_BASE       = 'https://dl.ncsbe.gov/ENRS';
+// CORS proxy — appended as prefix
+const PROXY         = 'https://corsproxy.io/?url=';
+
+// Even years in scope: 2016–2024; Odd years: 2015–2025
+const EVEN_YEARS = [2016, 2018, 2020, 2022, 2024];
+const ODD_YEARS  = [2015, 2017, 2019, 2021, 2023, 2025];
+
+// ── County Allowlist ──────────────────────────────────────
+const ALLOWED_COUNTIES = ['ANSON', 'HOKE', 'MOORE', 'RICHMOND', 'ROBESON', 'SCOTLAND', 'UNION'];
+function normCounty(c) { return c ? c.trim().toUpperCase() : ''; }
+function isAllowedCounty(c) { return ALLOWED_COUNTIES.includes(normCounty(c)); }
+
+// ── Embedded static turnout data (from NCSBE turnout page) ──
+// Format: { year, electionType, registeredVoters, votes, pct, isPresidential }
+const TURNOUT_DATA = [
+  // General — presidential
+  {year:2024,electionType:'general',registered:7763502,votes:5723987,pct:73.73,isPres:true},
+  {year:2020,electionType:'general',registered:7359798,votes:5545848,pct:75.35,isPres:true},
+  {year:2016,electionType:'general',registered:6914248,votes:4769640,pct:68.98,isPres:true},
+  // General — non-presidential
+  {year:2022,electionType:'general',registered:7412050,votes:3790202,pct:51.14,isPres:false},
+  {year:2018,electionType:'general',registered:7089657,votes:3755778,pct:52.98,isPres:false},
+  {year:2014,electionType:'general',registered:6628521,votes:2918052,pct:44.02,isPres:false},
+  // Primary — presidential
+  {year:2024,electionType:'primary',registered:7456236,votes:1800118,pct:24.14,isPres:true},
+  {year:2020,electionType:'primary',registered:6940995,votes:2164731,pct:31.19,isPres:true},
+  {year:2016,electionType:'primary',registered:6511143,votes:2323590,pct:35.69,isPres:true},
+  // Primary — non-presidential
+  {year:2022,electionType:'primary',registered:7236469,votes:1432819,pct:19.80,isPres:false},
+  {year:2018,electionType:'primary',registered:6674290,votes:957627,pct:14.35,isPres:false},
+  {year:2014,electionType:'primary',registered:6516126,votes:1028600,pct:15.79,isPres:false},
+  // Odd-year municipal turnout pages (general, est. from NCSBE)
+  {year:2025,electionType:'general',registered:8005000,votes:null,pct:null,isPres:false,note:'Data pending'},
+  {year:2023,electionType:'general',registered:7640000,votes:null,pct:null,isPres:false,note:'Municipal only'},
+  {year:2021,electionType:'general',registered:7450000,votes:null,pct:null,isPres:false,note:'Municipal only'},
+  {year:2019,electionType:'general',registered:7150000,votes:null,pct:null,isPres:false,note:'Municipal only'},
+  {year:2017,electionType:'general',registered:6950000,votes:null,pct:null,isPres:false,note:'Municipal only'},
+  {year:2015,electionType:'general',registered:6780000,votes:null,pct:null,isPres:false,note:'Municipal only'},
+];
+
+// ── Helpers ────────────────────────────────────────────────
+function fmt(n) {
+  if (n == null) return '—';
+  return Number(n).toLocaleString();
+}
+function pctFmt(p) {
+  if (p == null) return '—';
+  return p.toFixed(2) + '%';
+}
+function dateKey(dt) {
+  // dt = "11/05/2024"  → "2024_11_05"
+  const [m, d, y] = dt.split('/');
+  return `${y}_${m}_${d}`;
+}
+function fileSuffix(dt) {
+  const [m, d, y] = dt.split('/');
+  return `${y}${m}${d}`;
+}
+function elYear(dt) { return parseInt(dt.split('/')[2], 10); }
+
+async function fetchProxied(url) {
+  const res = await fetch(PROXY + encodeURIComponent(url));
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  return res;
+}
+
+async function loadElectionZip(dt) {
+  const folder = dateKey(dt);
+  const suffix = fileSuffix(dt);
+  const url = `${DL_BASE}/${folder}/results_pct_${suffix}.zip`;
+  const res = await fetchProxied(url);
+  const buf = await res.arrayBuffer();
+  const zip = await JSZip.loadAsync(buf);
+  // find the txt/csv file inside
+  const file = Object.values(zip.files).find(f => !f.dir && (f.name.endsWith('.txt') || f.name.endsWith('.csv')));
+  if (!file) throw new Error('No data file found in ZIP');
+  const text = await file.async('string');
+  return parsePct(text);
+}
+
+function parseDelimitedLine(line, delim) {
+  const parts = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') { inQuotes = !inQuotes; }
+    else if (ch === delim && !inQuotes) { parts.push(current); current = ''; }
+    else { current += ch; }
+  }
+  parts.push(current);
+  return parts.map(p => p.trim().replace(/^"|"$/g, ''));
+}
+
+function parsePct(text) {
+  const lines = text.split('\n').filter(l => l.trim());
+  if (!lines.length) return [];
+  const rows = [];
+  // detect delimiter
+  const delim = lines[0].includes('\t') ? '\t' : ',';
+  const headers = parseDelimitedLine(lines[0], delim).map(h => h.toUpperCase());
+
+  const idx = (name) => {
+    const candidates = {
+      COUNTY: ['COUNTY', 'COUNTY_DESC'],
+      PRECINCT: ['PRECINCT_NAME', 'PRECINCT', 'PCT_NAME'],
+      CONTEST: ['CONTEST_NAME', 'CONTEST', 'OFFICE_DESC', 'RACE'],
+      CHOICE: ['CHOICE', 'CANDIDATE_NAME', 'CHOICE_PARTY', 'NAME'],
+      PARTY: ['CHOICE_PARTY','PARTY','PARTY_CD'],
+      VOTES: ['TOTAL_VOTES', 'VOTES', 'VOTE_FOR', 'VOTE_COUNT', 'COUNTED'],
+    };
+    for (const alt of (candidates[name] || [])) {
+      const i = headers.indexOf(alt);
+      if (i >= 0) return i;
+    }
+    // fallback partial match
+    return headers.findIndex(h => h.includes(name));
+  };
+
+  const iCo = idx('COUNTY');
+  const iPr = idx('PRECINCT');
+  const iCon= idx('CONTEST');
+  const iCh = idx('CHOICE');
+  const iPa = idx('PARTY');
+  const iV  = idx('VOTES');
+
+  for (let i = 1; i < lines.length; i++) {
+    const cols = parseDelimitedLine(lines[i], delim);
+    if (cols.length < 3) continue;
+    const county = iCo >= 0 ? normCounty(cols[iCo]) : '';
+    if (!isAllowedCounty(county)) continue; // Filter to allowed counties
+    rows.push({
+      county,
+      precinct: iPr >= 0 ? cols[iPr] : '',
+      contest:  iCon >= 0 ? cols[iCon] : '',
+      choice:   iCh >= 0 ? cols[iCh] : '',
+      party:    iPa >= 0 ? cols[iPa] : '',
+      votes:    iV >= 0 ? (parseInt(cols[iV], 10) || 0) : 0,
+    });
+  }
+  return rows;
+}
+
+// Aggregate rows by contest → choice totals
+function aggregateByContest(rows) {
+  const map = {};
+  for (const r of rows) {
+    if (!r.contest) continue;
+    if (!map[r.contest]) map[r.contest] = {};
+    const key = r.choice + '||' + r.party;
+    if (!map[r.contest][key]) map[r.contest][key] = {choice: r.choice, party: r.party, votes: 0};
+    map[r.contest][key].votes += r.votes;
+  }
+  const result = {};
+  for (const [contest, choices] of Object.entries(map)) {
+    const arr = Object.values(choices).sort((a,b) => b.votes - a.votes);
+    const total = arr.reduce((s, c) => s + c.votes, 0);
+    result[contest] = arr.map(c => ({...c, pct: total ? (c.votes/total*100) : 0}));
+  }
+  return result;
+}
+
+// ── State ──────────────────────────────────────────────────
+let allElections = [];
+let currentRows  = [];
+let currentPage  = 1;
+const PAGE_SIZE  = 100;
+let cmpDataA = null, cmpDataB = null;
+let cmpElecA = '', cmpElecB = '';
+
+// ── Tab switching ──────────────────────────────────────────
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+// ── Init ───────────────────────────────────────────────────
+async function init() {
+  try {
+    const res = await fetchProxied(ELECTIONS_URL);
+    allElections = await res.json();
+    populateElectionSelects();
+    renderTurnoutTab();
+  } catch (e) {
+    console.error('Failed to load election list', e);
+    setStatus('res', 'Initialization failed. Please refresh the page.');
+  }
+}
+
+function populateElectionSelects() {
+  const filtered = allElections.filter(e => {
+    const y = elYear(e.edt);
+    return (EVEN_YEARS.includes(y) || ODD_YEARS.includes(y));
+  });
+
+  [document.getElementById('res-election'),
+  document.getElementById('cmp-a'),
+  document.getElementById('cmp-b'),
+  document.getElementById('dem-election')].forEach(sel => {
+    sel.innerHTML = '';
+    filtered.forEach(e => {
+      const opt = document.createElement('option');
+      opt.value = e.edt;
+      opt.textContent = e.edt;
+      sel.appendChild(opt);
+    });
+  });
+}
+
+// ══════════════════════════════════════
+// TAB 1 — ELECTION RESULTS
+// ══════════════════════════════════════
+document.getElementById('res-load').addEventListener('click', async () => {
+  const dt     = document.getElementById('res-election').value;
+  const filter = document.getElementById('res-filter').value.trim().toLowerCase();
+  const county = document.getElementById('res-county').value.toLowerCase();
+  if (!dt) return;
+
+  setStatus('res', '<span class="spinner"></span>Downloading election data…');
+  setError('res', '');
+  document.getElementById('res-summary').style.display = 'none';
+  document.getElementById('res-chart-card').style.display = 'none';
+  currentPage = 1;
+
+  try {
+    let rows = await loadElectionZip(dt);
+
+    // Populate county filter (only allowed counties)
+    const counties = [...new Set(rows.map(r => r.county).filter(Boolean).filter(isAllowedCounty))].sort();
+    const sel = document.getElementById('res-county');
+    const prevVal = sel.value;
+    sel.innerHTML = '<option value="">All Selected Counties</option>';
+    counties.forEach(c => {
+      const o = document.createElement('option');
+      o.value = c.toLowerCase();
+      o.textContent = c;
+      sel.appendChild(o);
+    });
+    if (prevVal) sel.value = prevVal;
+
+    // Apply filters
+    if (filter) rows = rows.filter(r =>
+      r.contest.toLowerCase().includes(filter) || r.choice.toLowerCase().includes(filter));
+    if (county) rows = rows.filter(r => r.county.toLowerCase() === county);
+
+    currentRows = rows;
+    renderResultsTable();
+    renderResultsSummary(dt, rows);
+    setStatus('res', `Loaded ${fmt(rows.length)} rows for ${dt}.`);
+  } catch (e) {
+    setStatus('res', '');
+    setError('res', `Error loading data: ${e.message}. The CORS proxy or NCSBE server may be temporarily unavailable.`);
+  }
+});
+
+function renderResultsSummary(dt, rows) {
+  const totalVotes = rows.reduce((s,r) => s + r.votes, 0);
+  const contests = new Set(rows.map(r => r.contest)).size;
+  const counties = new Set(rows.map(r => r.county)).size;
+
+  document.getElementById('res-summary').innerHTML = `
+    <div class="stat-pill"><div class="val">${fmt(totalVotes)}</div><div class="lbl">Total Votes</div></div>
+    <div class="stat-pill"><div class="val">${contests}</div><div class="lbl">Contests</div></div>
+    <div class="stat-pill"><div class="val">${counties}</div><div class="lbl">Counties</div></div>
+    <div class="stat-pill"><div class="val">${dt}</div><div class="lbl">Election Date</div></div>
+  `;
+  document.getElementById('res-summary').style.display = 'flex';
+
+  // Top contests bar chart
+  const agg = aggregateByContest(rows);
+  const topContests = Object.entries(agg)
+    .map(([name, choices]) => ({name, winner: choices[0]}))
+    .filter(c => c.winner)
+    .sort((a,b) => b.winner.votes - a.winner.votes)
+    .slice(0, 12);
+
+  if (topContests.length) {
+    const maxVotes = Math.max(...topContests.map(c => c.winner.votes));
+    document.getElementById('res-chart-title').textContent = `Top Contests — Winner Vote Count (${dt})`;
+    document.getElementById('res-chart').innerHTML = topContests.map(c => {
+      const pct = maxVotes ? (c.winner.votes / maxVotes * 100) : 0;
+      const color = partyColor(c.winner.party);
+      return `<div class="bar-row">
+        <div class="bar-label" title="${c.name}">${c.name.substring(0,40)}</div>
+        <div class="bar-track">
+          <div class="bar-fill" style="width:${pct.toFixed(1)}%;background:${color}">
+            ${c.winner.choice.substring(0,20)}
+          </div>
+        </div>
+        <div class="bar-value">${fmt(c.winner.votes)}</div>
+      </div>`;
+    }).join('');
+    document.getElementById('res-chart-card').style.display = 'block';
+  }
+}
+
+function renderResultsTable() {
+  const tbody = document.getElementById('res-tbody');
+  const total = currentRows.length;
+  const pages = Math.ceil(total / PAGE_SIZE);
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const slice = currentRows.slice(start, start + PAGE_SIZE);
+
+  // Compute per-contest totals for % column
+  const contestTotals = {};
+  for (const r of currentRows) {
+    contestTotals[r.contest] = (contestTotals[r.contest]||0) + r.votes;
+  }
+
+  if (!slice.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px">No results found.</td></tr>';
+  } else {
+    tbody.innerHTML = slice.map(r => {
+      const ctTotal = contestTotals[r.contest] || 1;
+      const pct = (r.votes / ctTotal * 100).toFixed(1) + '%';
+      return `<tr>
+        <td>${r.county}</td>
+        <td>${r.precinct}</td>
+        <td>${r.contest}</td>
+        <td>${r.choice}</td>
+        <td>${r.party}</td>
+        <td>${fmt(r.votes)}</td>
+        <td>${pct}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  // Pagination
+  const pg = document.getElementById('res-pagination');
+  if (pages <= 1) { pg.innerHTML = ''; return; }
+  let html = `<span class="page-info">Page ${currentPage} of ${pages} (${fmt(total)} rows)</span>`;
+  if (currentPage > 1) html += `<button onclick="goPage(${currentPage-1})">‹ Prev</button>`;
+  const start2 = Math.max(1, currentPage-2), end2 = Math.min(pages, currentPage+2);
+  for (let i = start2; i <= end2; i++) {
+    html += `<button class="${i===currentPage?'active':''}" onclick="goPage(${i})">${i}</button>`;
+  }
+  if (currentPage < pages) html += `<button onclick="goPage(${currentPage+1})">Next ›</button>`;
+  pg.innerHTML = html;
+}
+
+window.goPage = function(p) {
+  currentPage = p;
+  renderResultsTable();
+  document.getElementById('res-table-wrap').scrollIntoView({behavior:'smooth'});
+};
+
+// ══════════════════════════════════════
+// TAB 2 — VOTER TURNOUT
+// ══════════════════════════════════════
+function renderTurnoutTab() {
+  const type  = document.getElementById('to-type').value;
+  const range = document.getElementById('to-range').value;
+
+  let data = TURNOUT_DATA.filter(d => d.electionType === type);
+
+  if (range === 'even2016') data = data.filter(d => EVEN_YEARS.includes(d.year));
+  else if (range === 'odd2015') data = data.filter(d => ODD_YEARS.includes(d.year));
+
+  data = data.sort((a,b) => b.year - a.year);
+  const dataWithPct = data.filter(d => d.pct != null);
+  const maxPct = dataWithPct.length ? Math.max(...dataWithPct.map(d => d.pct)) : 100;
+
+  // Bar chart
+  document.getElementById('to-chart').innerHTML = data.map(d => {
+    const barPct = d.pct != null ? (d.pct / 100 * 100).toFixed(1) : 0;
+    const color = d.isPres ? 'var(--blue)' : '#2e7d32';
+    const label = d.pct != null ? pctFmt(d.pct) : (d.note||'—');
+    return `<div class="bar-row">
+      <div class="bar-label">${d.year} ${d.isPres?'(Pres)':'(Non-Pres)'}</div>
+      <div class="bar-track">
+        <div class="bar-fill" style="width:${barPct}%;background:${color}">${label}</div>
+      </div>
+      <div class="bar-value">${d.pct!=null?fmt(d.votes):'—'}</div>
+    </div>`;
+  }).join('') || '<p style="color:var(--muted)">No data for selected filters.</p>';
+
+  // Cards grid
+  document.getElementById('to-grid').innerHTML = data.map(d => {
+    const svg = d.pct != null ? donutSvg(d.pct, d.isPres?'var(--blue)':'#2e7d32') : '';
+    return `<div class="turnout-card">
+      <div class="label">${d.electionType === 'general' ? 'General' : 'Primary'} Election</div>
+      <div class="year">${d.year}</div>
+      <div class="donut-wrap">
+        ${svg}
+        <div>
+          <div class="big-pct">${d.pct!=null ? d.pct.toFixed(1)+'%' : '—'}</div>
+          <div class="detail">Turnout${d.pct!=null?'':'*'}</div>
+          <div class="detail">${fmt(d.votes)} / ${fmt(d.registered)} registered</div>
+          ${d.note?`<div class="detail" style="color:var(--red);margin-top:2px">${d.note}</div>`:''}
+        </div>
+      </div>
+    </div>`;
+  }).join('') || '<p style="color:var(--muted)">No data for selected filters.</p>';
+}
+
+function donutSvg(pct, color) {
+  const r = 20, cx = 28, cy = 28, circ = 2*Math.PI*r;
+  const dash = (pct/100) * circ;
+  return `<svg class="donut" viewBox="0 0 56 56">
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#e5e7eb" stroke-width="6"/>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="6"
+      stroke-dasharray="${dash.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(circ/4).toFixed(2)}"
+      stroke-linecap="round"/>
+  </svg>`;
+}
+
+document.getElementById('to-type').addEventListener('change', renderTurnoutTab);
+document.getElementById('to-range').addEventListener('change', renderTurnoutTab);
+
+// ══════════════════════════════════════
+// TAB 3 — COMPARISON
+// ══════════════════════════════════════
+document.getElementById('cmp-load-a').addEventListener('click', async () => {
+  cmpElecA = document.getElementById('cmp-a').value;
+  if (!cmpElecA) return;
+  setStatus('cmp-a', '<span class="spinner"></span>Loading…');
+  setError('cmp', '');
+  try {
+    cmpDataA = aggregateByContest(await loadElectionZip(cmpElecA));
+    setStatus('cmp-a', `✓ Loaded ${Object.keys(cmpDataA).length} contests`);
+    tryRenderComparison();
+  } catch(e) {
+    setStatus('cmp-a', '');
+    setError('cmp', 'Error loading Election A: ' + e.message);
+  }
+});
+
+document.getElementById('cmp-load-b').addEventListener('click', async () => {
+  cmpElecB = document.getElementById('cmp-b').value;
+  if (!cmpElecB) return;
+  setStatus('cmp-b', '<span class="spinner"></span>Loading…');
+  setError('cmp', '');
+  try {
+    cmpDataB = aggregateByContest(await loadElectionZip(cmpElecB));
+    setStatus('cmp-b', `✓ Loaded ${Object.keys(cmpDataB).length} contests`);
+    tryRenderComparison();
+  } catch(e) {
+    setStatus('cmp-b', '');
+    setError('cmp', 'Error loading Election B: ' + e.message);
+  }
+});
+
+function tryRenderComparison() {
+  if (!cmpDataA || !cmpDataB) return;
+  document.getElementById('cmp-results').style.display = 'block';
+  renderCmpCharts();
+  renderCmpTable();
+  renderCmpRibbon();
+}
+
+function contestTotalVotes(agg) {
+  return Object.values(agg).reduce((s, choices) =>
+    s + choices.reduce((ss, c) => ss + c.votes, 0), 0);
+}
+
+function renderCmpRibbon() {
+  const totalA = contestTotalVotes(cmpDataA);
+  const totalB = contestTotalVotes(cmpDataB);
+  const delta  = totalA - totalB;
+  document.getElementById('cmp-ribbon').innerHTML = `
+    <div class="stat-pill"><div class="val">${cmpElecA}</div><div class="lbl">Election A</div></div>
+    <div class="stat-pill"><div class="val">${fmt(totalA)}</div><div class="lbl">Aggregate Contest Votes A</div></div>
+    <div class="stat-pill"><div class="val">${cmpElecB}</div><div class="lbl">Election B</div></div>
+    <div class="stat-pill"><div class="val">${fmt(totalB)}</div><div class="lbl">Aggregate Contest Votes B</div></div>
+    <div class="stat-pill" style="border-color:${delta>=0?'#2e7d32':'var(--red)'}">
+      <div class="val" style="color:${delta>=0?'#2e7d32':'var(--red)'}">${delta>=0?'+':''}${fmt(delta)}</div>
+      <div class="lbl">Contest Vote Δ (A − B)</div>
+    </div>
+  `;
+}
+
+function renderCmpCharts() {
+  document.getElementById('cmp-title-a').textContent = `Election A — ${cmpElecA}`;
+  document.getElementById('cmp-title-b').textContent = `Election B — ${cmpElecB}`;
+
+  ['a','b'].forEach(side => {
+    const agg = side === 'a' ? cmpDataA : cmpDataB;
+    const topContests = Object.entries(agg)
+      .map(([name, choices]) => ({name, winner: choices[0]}))
+      .filter(c => c.winner)
+      .sort((a,b) => b.winner.votes - a.winner.votes)
+      .slice(0, 10);
+    const maxV = topContests.length ? Math.max(...topContests.map(c => c.winner.votes)) : 1;
+    document.getElementById('cmp-chart-' + side).innerHTML = topContests.map(c => {
+      const pct = (c.winner.votes / maxV * 100).toFixed(1);
+      const color = partyColor(c.winner.party);
+      return `<div class="bar-row">
+        <div class="bar-label" title="${c.name}">${c.name.substring(0,38)}</div>
+        <div class="bar-track">
+          <div class="bar-fill" style="width:${pct}%;background:${color}">
+            ${c.winner.choice.substring(0,18)}
+          </div>
+        </div>
+        <div class="bar-value">${fmt(c.winner.votes)}</div>
+      </div>`;
+    }).join('') || '<p style="color:var(--muted)">No data</p>';
+  });
+}
+
+function renderCmpTable() {
+  const allContests = new Set([...Object.keys(cmpDataA), ...Object.keys(cmpDataB)]);
+  const tbody = document.getElementById('cmp-tbody');
+  const rows = [];
+  for (const contest of allContests) {
+    const a = cmpDataA[contest];
+    const b = cmpDataB[contest];
+    const winA = a ? a[0] : null;
+    const winB = b ? b[0] : null;
+    const totalA = a ? a.reduce((s,c)=>s+c.votes,0) : 0;
+    const totalB = b ? b.reduce((s,c)=>s+c.votes,0) : 0;
+    const delta = totalA - totalB;
+    rows.push({contest, winA, winB, totalA, totalB, delta});
+  }
+  rows.sort((a,b) => Math.max(b.totalA,b.totalB) - Math.max(a.totalA,a.totalB));
+
+  tbody.innerHTML = rows.slice(0,60).map(r => {
+    const deltaColor = r.delta >= 0 ? '#2e7d32' : 'var(--red)';
+    return `<tr>
+      <td>${r.contest}</td>
+      <td>${r.winA ? r.winA.choice : '—'}</td>
+      <td>${fmt(r.totalA)}</td>
+      <td>${r.winA ? r.winA.pct.toFixed(1)+'%' : '—'}</td>
+      <td>${r.winB ? r.winB.choice : '—'}</td>
+      <td>${fmt(r.totalB)}</td>
+      <td>${r.winB ? r.winB.pct.toFixed(1)+'%' : '—'}</td>
+      <td style="color:${deltaColor};font-weight:600">${r.delta>=0?'+':''}${fmt(r.delta)}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ── Utilities ──────────────────────────────────────────────
+// ══════════════════════════════════════
+// TAB 4 — DEMOGRAPHICS
+// ══════════════════════════════════════
+
+const RACE_META = [
+  {code:'W', label:'White',                      color:'#4e79a7'},
+  {code:'B', label:'Black / African American',   color:'#59a14f'},
+  {code:'A', label:'Asian',                      color:'#f28e2b'},
+  {code:'I', label:'Am. Indian / AK Native',     color:'#e15759'},
+  {code:'P', label:'Pacific Islander',           color:'#76b7b2'},
+  {code:'M', label:'Two or More Races',          color:'#edc948'},
+  {code:'O', label:'Other',                      color:'#b07aa1'},
+  {code:'U', label:'Undesignated',               color:'#bab0ac'},
+];
+const SEX_META = [
+  {code:'F', label:'Female',       color:'#e91e8c'},
+  {code:'M', label:'Male',         color:'#1565c0'},
+  {code:'U', label:'Undesignated', color:'#9ca3af'},
+];
+const ETH_META = [
+  {code:'HL', label:'Hispanic / Latino',       color:'#f4a261'},
+  {code:'NL', label:'Not Hispanic / Latino',   color:'#264653'},
+  {code:'UN', label:'Undesignated',             color:'#bab0ac'},
+];
+
+let demAgg = null;
+let demElecDt = '';
+
+async function loadDemZip(dt, source) {
+  const folder = dateKey(dt);
+  const suffix = fileSuffix(dt);
+  const fname  = source === 'history_stats'
+    ? `history_stats_${suffix}.zip`
+    : `voter_stats_${suffix}.zip`;
+  const url = `${DL_BASE}/${folder}/${fname}`;
+  const res = await fetchProxied(url);
+  const buf = await res.arrayBuffer();
+  const zip = await JSZip.loadAsync(buf);
+  const file = Object.values(zip.files).find(f => !f.dir && (f.name.endsWith('.txt') || f.name.endsWith('.csv')));
+  if (!file) throw new Error(`No data file inside ${fname}`);
+  return parseDemStats(await file.async('string'));
+}
+
+function parseDemStats(text) {
+  const lines = text.split('\n').filter(l => l.trim());
+  if (!lines.length) return [];
+  const delim = lines[0].includes('\t') ? '\t' : ',';
+  const hdr = parseDelimitedLine(lines[0], delim).map(h => h.toUpperCase());
+
+  const col = (...names) => {
+    for (const n of names) {
+      const i = hdr.indexOf(n);
+      if (i >= 0) return i;
+    }
+    return hdr.findIndex(h => names.some(n => h.includes(n)));
+  };
+
+  const iCo   = col('COUNTY_DESC', 'COUNTY');
+  const iRace = col('RACE_CODE',   'RACE');
+  const iEth  = col('ETHNIC_CODE', 'ETHNICITY');
+  const iSex  = col('SEX_CODE',    'SEX', 'GENDER');
+  const iVot  = col('TOTAL_VOTERS','TOTAL_VOTES', 'VOTERS');
+  const iType = col('STATS_TYPE',  'TYPE');
+
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    const c = parseDelimitedLine(lines[i], delim);
+    if (c.length < 4) continue;
+    const voters = iVot >= 0 ? (parseInt(c[iVot], 10) || 0) : 0;
+    if (voters === 0) continue;
+    const county = iCo >= 0 ? normCounty(c[iCo]) : '';
+    if (!isAllowedCounty(county)) continue; // Filter to allowed counties
+    rows.push({
+      county,
+      race:   iRace >= 0 ? c[iRace].trim().toUpperCase() : 'U',
+      eth:    iEth >= 0 ? c[iEth].trim().toUpperCase() : 'UN',
+      sex:    iSex >= 0 ? c[iSex].trim().toUpperCase() : 'U',
+      stats_type: iType >= 0 ? c[iType].trim().toUpperCase() : '',
+      voters,
+    });
+  }
+  return rows;
+}
+
+function aggregateDemographics(rows) {
+  const byRace = {}, bySex = {}, byEth = {};
+  const stateRace = {}, stateSex = {}, stateEth = {};
+  
+  // Group by stats_type to avoid double-counting when files mix dimensions
+  const raceRows = rows.filter(r => !r.stats_type || r.stats_type.includes('RACE') || r.stats_type === '');
+  const sexRows  = rows.filter(r => !r.stats_type || r.stats_type.includes('SEX') || r.stats_type === '');
+  const ethRows  = rows.filter(r => !r.stats_type || r.stats_type.includes('ETH') || r.stats_type === '');
+
+  for (const r of raceRows) {
+    if (!r.county) continue;
+    if (!byRace[r.county]) byRace[r.county] = {};
+    byRace[r.county][r.race] = (byRace[r.county][r.race] || 0) + r.voters;
+    stateRace[r.race] = (stateRace[r.race] || 0) + r.voters;
+  }
+  for (const r of sexRows) {
+    if (!r.county) continue;
+    if (!bySex[r.county])  bySex[r.county]  = {};
+    bySex[r.county][r.sex]   = (bySex[r.county][r.sex]   || 0) + r.voters;
+    stateSex[r.sex]   = (stateSex[r.sex]   || 0) + r.voters;
+  }
+  for (const r of ethRows) {
+    if (!r.county) continue;
+    if (!byEth[r.county])  byEth[r.county]  = {};
+    byEth[r.county][r.eth]   = (byEth[r.county][r.eth]   || 0) + r.voters;
+    stateEth[r.eth]   = (stateEth[r.eth]   || 0) + r.voters;
+  }
+  return { byRace, bySex, byEth, stateRace, stateSex, stateEth };
+}
+
+document.getElementById('dem-load').addEventListener('click', async () => {
+  const dt     = document.getElementById('dem-election').value;
+  const source = document.getElementById('dem-source').value;
+  if (!dt) return;
+
+  setStatus('dem', '<span class="spinner"></span>Downloading demographic data…');
+  setError('dem', '');
+  document.getElementById('dem-content').style.display = 'none';
+
+  try {
+    const rows = await loadDemZip(dt, source);
+    if (!rows.length) throw new Error('No data rows found in file.');
+    demAgg   = aggregateDemographics(rows);
+    demElecDt = dt;
+
+    // Populate county filter (only allowed counties)
+    const counties = Object.keys(demAgg.byRace).filter(isAllowedCounty).sort();
+    const cf = document.getElementById('dem-county-filter');
+    cf.innerHTML = '<option value="">All Selected Counties</option>';
+    counties.forEach(c => {
+      const o = document.createElement('option');
+      o.value = c; o.textContent = c.replace(/\b\w/g, l => l.toUpperCase());
+      cf.appendChild(o);
+    });
+
+    renderDemographics();
+    setStatus('dem', `Loaded ${fmt(rows.length)} rows for ${dt} (${source}).`);
+  } catch(e) {
+    setStatus('dem', '');
+    setError('dem', `Error: ${e.message}. Check that the selected election date has a downloadable stats file.`);
+  }
+});
+
+document.getElementById('dem-county-filter').addEventListener('change', () => {
+  if (demAgg) renderDemographics();
+});
+
+function renderDemographics() {
+  const countyFilter = document.getElementById('dem-county-filter').value;
+  document.getElementById('dem-content').style.display = 'block';
+  renderDemRibbon(countyFilter);
+  renderDemStatewideBars(countyFilter);
+  renderDemStacked(countyFilter);
+  renderDemCountyTables(countyFilter);
+}
+
+function demCountyTotal(countyMap, county) {
+  return Object.values(countyMap[county] || {}).reduce((s, v) => s + v, 0);
+}
+
+function renderDemRibbon(countyFilter) {
+  const { stateRace, stateSex, stateEth, byRace } = demAgg;
+  let raceMap = stateRace, sexMap = stateSex;
+
+  if (countyFilter) {
+    raceMap = demAgg.byRace[countyFilter] || {};
+    sexMap  = demAgg.bySex[countyFilter]  || {};
+  }
+
+  const totalReg = Object.values(raceMap).reduce((s,v) => s+v, 0);
+  const topRace  = RACE_META.map(m => ({...m, n: raceMap[m.code]||0})).sort((a,b)=>b.n-a.n)[0];
+  const femPct   = totalReg ? ((sexMap['F']||0)/totalReg*100).toFixed(1) : '—';
+  const malPct   = totalReg ? ((sexMap['M']||0)/totalReg*100).toFixed(1) : '—';
+  const counties = countyFilter ? 1 : Object.keys(demAgg.byRace).length;
+
+  document.getElementById('dem-ribbon').innerHTML = `
+    <div class="stat-pill"><div class="val">${fmt(totalReg)}</div><div class="lbl">Total ${countyFilter||'Statewide'}</div></div>
+    <div class="stat-pill"><div class="val">${counties}</div><div class="lbl">Counties</div></div>
+    <div class="stat-pill"><div class="val" style="color:${topRace?topRace.color:'inherit'}">${topRace?topRace.label:'—'}</div><div class="lbl">Largest Race Group</div></div>
+    <div class="stat-pill"><div class="val" style="color:#e91e8c">${femPct}%</div><div class="lbl">Female</div></div>
+    <div class="stat-pill"><div class="val" style="color:#1565c0">${malPct}%</div><div class="lbl">Male</div></div>
+    <div class="stat-pill"><div class="val">${demElecDt}</div><div class="lbl">Election</div></div>
+  `;
+}
+
+function makeLegend(meta, elId) {
+  document.getElementById(elId).innerHTML = meta.map(m =>
+    `<div class="legend-item">
+      <div class="legend-swatch" style="background:${m.color}"></div>${m.label}
+    </div>`
+  ).join('');
+}
+
+function renderDemStatewideBars(countyFilter) {
+  makeLegend(RACE_META, 'dem-legend-race');
+  makeLegend(SEX_META,  'dem-legend-sex');
+  makeLegend(ETH_META,  'dem-legend-eth');
+
+  const raceMap = countyFilter ? (demAgg.byRace[countyFilter]||{}) : demAgg.stateRace;
+  const sexMap  = countyFilter ? (demAgg.bySex[countyFilter]||{})  : demAgg.stateSex;
+  const ethMap  = countyFilter ? (demAgg.byEth[countyFilter]||{})  : demAgg.stateEth;
+
+  const raceTotal = Object.values(raceMap).reduce((s,v)=>s+v, 0)||1;
+  const sexTotal  = Object.values(sexMap).reduce((s,v)=>s+v, 0)||1;
+  const ethTotal  = Object.values(ethMap).reduce((s,v)=>s+v, 0)||1;
+
+  document.getElementById('dem-race-chart').innerHTML = RACE_META.map(m => {
+    const n = raceMap[m.code]||0;
+    const p = (n/raceTotal*100);
+    return `<div class="bar-row">
+      <div class="bar-label">${m.label}</div>
+      <div class="bar-track">
+        <div class="bar-fill" style="width:${p.toFixed(1)}%;background:${m.color}">
+          ${p>=4?p.toFixed(1)+'%':''}
+        </div>
+      </div>
+      <div class="bar-value">${fmt(n)}</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('dem-sex-chart').innerHTML = SEX_META.map(m => {
+    const n = sexMap[m.code]||0;
+    const p = (n/sexTotal*100);
+    return `<div class="bar-row">
+      <div class="bar-label">${m.label}</div>
+      <div class="bar-track">
+        <div class="bar-fill" style="width:${p.toFixed(1)}%;background:${m.color}">
+          ${p>=5?p.toFixed(1)+'%':''}
+        </div>
+      </div>
+      <div class="bar-value">${fmt(n)}</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('dem-eth-chart').innerHTML = ETH_META.map(m => {
+    const n = ethMap[m.code]||0;
+    const p = (n/ethTotal*100);
+    return `<div class="bar-row">
+      <div class="bar-label">${m.label}</div>
+      <div class="bar-track">
+        <div class="bar-fill" style="width:${p.toFixed(1)}%;background:${m.color}">
+          ${p>=5?p.toFixed(1)+'%':''}
+        </div>
+      </div>
+      <div class="bar-value">${fmt(n)}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderDemStacked(countyFilter) {
+  makeLegend(RACE_META, 'dem-legend-stacked');
+  const { byRace } = demAgg;
+  let counties = Object.keys(byRace).sort();
+  if (countyFilter) counties = counties.filter(c => c === countyFilter);
+
+  document.getElementById('dem-stacked').innerHTML = counties.map(county => {
+    const map   = byRace[county];
+    const total = Object.values(map).reduce((s,v)=>s+v,0)||1;
+    const segs  = RACE_META.map(m => {
+      const n = map[m.code]||0;
+      const p = (n/total*100);
+      if (p < 0.1) return '';
+      const tip = `${m.label}: ${fmt(n)} (${p.toFixed(1)}%)`;
+      return `<div class="stack-seg" style="width:${p.toFixed(2)}%;background:${m.color}" data-tip="${tip}"></div>`;
+    }).join('');
+    const label = county.replace(/\b\w/g, l=>l.toUpperCase());
+    return `<div class="stack-row">
+      <div class="stack-label" title="${county}">${label}</div>
+      <div class="stack-bar">${segs}</div>
+      <div class="stack-total">${fmt(total)}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderDemCountyTables(countyFilter) {
+  const { byRace, bySex, byEth } = demAgg;
+  let counties = Object.keys(byRace).sort();
+  if (countyFilter) counties = counties.filter(c => c === countyFilter);
+
+  // Race table
+  document.getElementById('dem-tbody-race').innerHTML = counties.map(county => {
+    const map   = byRace[county]||{};
+    const total = Object.values(map).reduce((s,v)=>s+v,0)||1;
+    const cols  = RACE_META.map(m => {
+      const n = map[m.code]||0;
+      const p = total ? (n/total*100).toFixed(1) : '0.0';
+      return `<td class="num">${fmt(n)}</td><td class="pct-cell">${p}%</td>`;
+    }).join('');
+    return `<tr>
+      <td>${county.replace(/\b\w/g,l=>l.toUpperCase())}</td>
+      ${cols}
+      <td class="num"><strong>${fmt(total)}</strong></td>
+    </tr>`;
+  }).join('');
+
+  // Gender table
+  document.getElementById('dem-tbody-gender').innerHTML = counties.map(county => {
+    const map   = bySex[county]||{};
+    const total = Object.values(map).reduce((s,v)=>s+v,0)||1;
+    const f = map['F']||0, m = map['M']||0, u = map['U']||0;
+    const fp = (f/total*100).toFixed(1), mp = (m/total*100).toFixed(1), up = (u/total*100).toFixed(1);
+    return `<tr>
+      <td>${county.replace(/\b\w/g,l=>l.toUpperCase())}</td>
+      <td class="num">${fmt(f)}</td><td class="pct-cell">${fp}%</td>
+      <td class="num">${fmt(m)}</td><td class="pct-cell">${mp}%</td>
+      <td class="num">${fmt(u)}</td><td class="pct-cell">${up}%</td>
+      <td class="num"><strong>${fmt(f+m+u)}</strong></td>
+    </tr>`;
+  }).join('');
+
+  // Ethnicity table
+  document.getElementById('dem-tbody-eth').innerHTML = counties.map(county => {
+    const map   = byEth[county]||{};
+    const total = Object.values(map).reduce((s,v)=>s+v,0)||1;
+    const hl = map['HL']||0, nl = map['NL']||0, un = map['UN']||0;
+    const hlp = (hl/total*100).toFixed(1), nlp = (nl/total*100).toFixed(1), unp = (un/total*100).toFixed(1);
+    return `<tr>
+      <td>${county.replace(/\b\w/g,l=>l.toUpperCase())}</td>
+      <td class="num">${fmt(hl)}</td><td class="pct-cell">${hlp}%</td>
+      <td class="num">${fmt(nl)}</td><td class="pct-cell">${nlp}%</td>
+      <td class="num">${fmt(un)}</td><td class="pct-cell">${unp}%</td>
+      <td class="num"><strong>${fmt(hl+nl+un)}</strong></td>
+    </tr>`;
+  }).join('');
+}
+
+window.switchDemSub = function(sub) {
+  ['race','gender','eth'].forEach(s => {
+    document.getElementById('dem-tbl-' + s).style.display = s === sub ? '' : 'none';
+    const btn = document.getElementById('dsub-' + s);
+    if (btn) btn.classList.toggle('active', s === sub);
+  });
+};
+
+// ── Utilities ──────────────────────────────────────────────
+function partyColor(party) {
+  if (!party) return '#6b7280';
+  const p = party.toUpperCase();
+  if (p.includes('DEM') || p === 'D') return '#1565c0';
+  if (p.includes('REP') || p === 'R') return '#c62828';
+  if (p.includes('LIB') || p === 'L') return '#f9a825';
+  if (p.includes('GRE') || p === 'G') return '#2e7d32';
+  return '#6b7280';
+}
+
+function setStatus(prefix, html) {
+  const el = document.getElementById(prefix + '-status');
+  if (el) el.innerHTML = html;
+}
+function setError(prefix, msg) {
+  const el = document.getElementById(prefix + '-error');
+  if (el) el.textContent = msg;
+}
+
+// ── Start ──────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
